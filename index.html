@@ -2,9 +2,16 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <!-- viewport-fit=cover : ノッチ／ホームバー領域まで広げ、env(safe-area-inset-*) を有効にする -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>2D Frame Camera</title>
   <style>
+    :root {
+      /* JSが実際の表示高さ(px)をここに入れる。JS無効時のフォールバックは dvh → vh の順 */
+      --app-height: 100vh;
+      --app-height: 100dvh;
+    }
+
     * {
       box-sizing: border-box;
       margin: 0;
@@ -13,30 +20,34 @@
 
     body, html {
       width: 100%;
-      height: 100%;
+      height: var(--app-height);
       overflow: hidden;
       background-color: #000;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      /* アドレスバーの出入りで画面が引っ張られてスクロールするのを防ぐ */
+      position: fixed;
+      inset: 0;
+      overscroll-behavior: none;
     }
 
     /* 1. 背景のWebcam動画表示エリア */
     #webcam {
-      position: absolute;
+      position: fixed;
       top: 0;
       left: 0;
-      width: 100vw;
-      height: 100vh;
+      width: 100%;
+      height: var(--app-height);
       object-fit: cover;
       z-index: 1;
     }
 
     /* 2. 前面に固定する2Dフレーム画像 */
     #frame-overlay {
-      position: absolute;
+      position: fixed;
       top: 0;
       left: 0;
-      width: 100vw;
-      height: 100vh;
+      width: 100%;
+      height: var(--app-height);
       object-fit: contain;
       pointer-events: none;
       z-index: 5;
@@ -44,17 +55,22 @@
 
     /* 3. UIコントロールレイヤー */
     .ui-layer {
-      position: absolute;
+      position: fixed;
       top: 0;
       left: 0;
-      width: 100vw;
-      height: 100vh;
+      width: 100%;
+      height: var(--app-height);
       z-index: 10;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       align-items: center;
-      padding: 24px 16px;
+      /* 上下ともセーフエリア（ノッチ／ホームバー）の分だけ内側に寄せる */
+      padding:
+        calc(24px + env(safe-area-inset-top, 0px))
+        calc(16px + env(safe-area-inset-right, 0px))
+        calc(24px + env(safe-area-inset-bottom, 0px))
+        calc(16px + env(safe-area-inset-left, 0px));
       pointer-events: none;
     }
 
@@ -68,6 +84,7 @@
       flex-direction: column;
       align-items: center;
       gap: 6px;
+      flex: none;
     }
 
     .btn-fullscreen {
@@ -95,17 +112,23 @@
       align-items: center;
       justify-content: center;
       width: 100%;
+      /* 画面が低くてもボタンが縮んだり押し出されたりしないようにする */
+      flex: none;
     }
 
     .shutter-btn {
       width: 68px;
       height: 68px;
+      flex: none;
       border-radius: 50%;
       border: 4px solid #fff;
       background: rgba(255, 255, 255, 0.3);
       outline: none;
       cursor: pointer;
       transition: transform 0.1s ease;
+      /* ダブルタップズームによる遅延・誤動作を防ぐ */
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
 
     .shutter-btn:active {
@@ -115,23 +138,30 @@
 
     /* 4. 撮影後確認用モーダルオーバーレイ */
     .modal-overlay {
-      position: absolute;
+      position: fixed;
       top: 0;
       left: 0;
-      width: 100vw;
-      height: 100vh;
+      width: 100%;
+      height: var(--app-height);
       background: rgba(0, 0, 0, 0.9);
       z-index: 20;
       display: none;
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      padding: 24px 16px;
+      gap: 16px;
+      padding:
+        calc(24px + env(safe-area-inset-top, 0px))
+        calc(16px + env(safe-area-inset-right, 0px))
+        calc(24px + env(safe-area-inset-bottom, 0px))
+        calc(16px + env(safe-area-inset-left, 0px));
     }
 
     .modal-preview {
       width: 100%;
-      height: 78vh;
+      /* 78vh固定をやめ、残りスペースに収める（ボタンが下に隠れない） */
+      flex: 1 1 auto;
+      min-height: 0;
       object-fit: contain;
       border-radius: 8px;
     }
@@ -142,6 +172,7 @@
       width: 100%;
       max-width: 360px;
       justify-content: center;
+      flex: none;
     }
 
     .btn-action {
@@ -154,6 +185,8 @@
       letter-spacing: 1px;
       cursor: pointer;
       text-transform: uppercase;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
 
     .btn-retake {
@@ -179,7 +212,7 @@
   <video id="webcam" autoplay playsinline muted></video>
 
   <!-- 前面2Dフレーム画像 -->
-  <img id="frame-overlay" src="christmas2026.png" alt="2D Frame">
+  <img id="frame-overlay" src="my_frame.png" alt="2D Frame">
 
   <!-- カメラ機能用 UI -->
   <div class="ui-layer" id="uiLayer">
@@ -189,14 +222,14 @@
     </div>
 
     <div class="bottom-bar">
-      <button class="shutter-btn clickable" id="shutterBtn"></button>
+      <button class="shutter-btn clickable" id="shutterBtn" aria-label="撮影"></button>
     </div>
   </div>
 
   <!-- 撮影後の確認モーダル -->
   <div class="modal-overlay" id="modalOverlay">
     <img id="capturedImage" class="modal-preview" alt="Captured Preview">
-    
+
     <div class="modal-actions">
       <button class="btn-action btn-retake" id="retakeBtn">再撮影</button>
       <button class="btn-action btn-save" id="saveBtn">保存する</button>
@@ -219,6 +252,21 @@
     const canvas = document.getElementById('capture-canvas');
     let lastCapturedBlob = null;
     let lastCapturedDataUrl = null;
+
+    // 0. 実際の表示高さをCSS変数に反映する
+    //    100vh はアドレスバーで隠れる分まで含む機種があり、下部UIが画面外に出る。
+    //    visualViewport.height は「今見えている高さ」なので、これを基準にする。
+    function updateAppHeight() {
+      const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      document.documentElement.style.setProperty('--app-height', h + 'px');
+    }
+    updateAppHeight();
+    window.addEventListener('resize', updateAppHeight);
+    window.addEventListener('orientationchange', () => setTimeout(updateAppHeight, 100));
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', updateAppHeight);
+    }
+    document.addEventListener('fullscreenchange', () => setTimeout(updateAppHeight, 100));
 
     // 1. カメラの起動
     async function initCamera() {
@@ -245,14 +293,15 @@
 
     // 3. 写真撮影（アスペクト比維持で引き伸ばし防止）
     shutterBtn.addEventListener('click', () => {
-      const width = window.innerWidth;
-      const height = window.innerHeight;
+      // 見えている範囲のサイズで合成する（100vh基準だと保存画像と表示がずれる）
+      const width = Math.round(window.visualViewport ? window.visualViewport.width : window.innerWidth);
+      const height = Math.round(window.visualViewport ? window.visualViewport.height : window.innerHeight);
       canvas.width = width;
       canvas.height = height;
 
       const ctx = canvas.getContext('2d');
 
-      // カメラ映像のアスペクト比補正計算
+      // カメラ映像のアスペクト比補正計算（object-fit: cover 相当）
       const vWidth = video.videoWidth || width;
       const vHeight = video.videoHeight || height;
       const videoAspect = vWidth / vHeight;
@@ -275,8 +324,23 @@
       // 1. 背景のカメラ映像を描画（中央配置＆縦横比固定）
       ctx.drawImage(video, offsetX, offsetY, renderWidth, renderHeight);
 
-      // 2. 前面のフレームを描画
-      ctx.drawImage(frameOverlay, 0, 0, width, height);
+      // 2. 前面のフレームを描画（表示側の object-fit: contain と同じ位置・大きさにする）
+      const fWidth = frameOverlay.naturalWidth;
+      const fHeight = frameOverlay.naturalHeight;
+      if (fWidth && fHeight) {
+        const frameAspect = fWidth / fHeight;
+        let fw, fh;
+        if (frameAspect > canvasAspect) {
+          fw = width;
+          fh = width / frameAspect;
+        } else {
+          fh = height;
+          fw = height * frameAspect;
+        }
+        ctx.drawImage(frameOverlay, (width - fw) / 2, (height - fh) / 2, fw, fh);
+      } else {
+        ctx.drawImage(frameOverlay, 0, 0, width, height);
+      }
 
       // データの保存準備
       lastCapturedDataUrl = canvas.toDataURL('image/png');
@@ -328,7 +392,7 @@
       const link = document.createElement('a');
       link.href = lastCapturedDataUrl;
       link.download = fileName;
-      
+
       const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
       if (isIOS) {
         alert('表示されている画像を長押しして「"写真"に追加」または「保存」を選択してください。');
